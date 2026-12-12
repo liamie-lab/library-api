@@ -1,73 +1,59 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository } from 'typeorm';
+import { MembersService } from '../members/members.service';
 import { CreateBookDto } from './dto/create-book.dto';
 import { Book } from './entities/book.entity';
-import { MembersService } from '../members/members.service';
 
 @Injectable()
 export class BooksService {
-  constructor(private readonly membersService: MembersService) {}
+  constructor(
+    @InjectRepository(Book)
+    private readonly booksRepo: Repository<Book>,
+    private readonly membersService: MembersService,
+  ) {}
 
-  private books: Book[] = [
-    {
-      id: 1,
-      title: 'Clean Code',
-      author: 'Robert C. Martin',
-      isBorrowed: false,
-      borrowedByMemberId: null,
-    },
-  ];
-
-  create(createBookDto: CreateBookDto): Book {
-    const newBook: Book = {
-      id: Date.now(),
-      title: createBookDto.title,
-      author: createBookDto.author,
-      isBorrowed: false,
-      borrowedByMemberId: null,
-    };
-    this.books.push(newBook);
-    return newBook;
+  create(createBookDto: CreateBookDto): Promise<Book> {
+    const book = this.booksRepo.create(createBookDto);
+    return this.booksRepo.save(book);
   }
 
-  findAll(): Book[] {
-    return this.books;
+  findAll(): Promise<Book[]> {
+    return this.booksRepo.find();
   }
 
-  findOne(id: number): Book {
-    const book = this.books.find((item) => item.id === id);
+  async findOne(id: number): Promise<Book> {
+    const book = await this.booksRepo.findOneBy({ id });
     if (!book) {
       throw new NotFoundException(`Book with ID ${id} not found`);
     }
     return book;
   }
 
-  borrowBook(id: number, memberId: number): Book {
-    const book = this.findOne(id);
+  async borrowBook(id: number, memberId: number): Promise<Book> {
+    const book = await this.findOne(id);
     if (book.isBorrowed) {
       throw new BadRequestException(`Book with ID ${id} is already borrowed`);
     }
-    this.membersService.findOne(memberId);
+    await this.membersService.findOne(memberId);
     book.isBorrowed = true;
     book.borrowedByMemberId = memberId;
-    return book;
+    return this.booksRepo.save(book);
   }
 
-  returnBook(id: number): Book {
-    const book = this.findOne(id);
+  async returnBook(id: number): Promise<Book> {
+    const book = await this.findOne(id);
     if (!book.isBorrowed) {
       throw new BadRequestException(`Book with ID ${id} is not currently borrowed`);
     }
     book.isBorrowed = false;
     book.borrowedByMemberId = null;
-    return book;
+    return this.booksRepo.save(book);
   }
 
-  remove(id: number): { deleted: boolean } {
-    const index = this.books.findIndex((item) => item.id === id);
-    if (index === -1) {
-      throw new NotFoundException(`Book with ID ${id} not found`);
-    }
-    this.books.splice(index, 1);
+  async remove(id: number): Promise<{ deleted: boolean }> {
+    const book = await this.findOne(id);
+    await this.booksRepo.remove(book);
     return { deleted: true };
   }
 }

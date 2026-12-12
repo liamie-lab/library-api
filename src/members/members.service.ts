@@ -1,41 +1,36 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository } from 'typeorm';
 import { CreateMemberDto } from './dto/create-member.dto';
 import { Member } from './entities/member.entity';
 
 @Injectable()
 export class MembersService {
-  private members: Member[] = [
-    { id: 1, name: 'Alice Johnson', email: 'alice@example.com' },
-  ];
+  constructor(
+    @InjectRepository(Member)
+    private readonly membersRepo: Repository<Member>,
+  ) {}
 
-  create(createMemberDto: CreateMemberDto): Member {
-    const newMember: Member = {
-      id: Date.now(),
-      name: createMemberDto.name,
-      email: createMemberDto.email,
-    };
-    this.members.push(newMember);
-    return newMember;
+  create(createMemberDto: CreateMemberDto): Promise<Member> {
+    const member = this.membersRepo.create(createMemberDto);
+    return this.membersRepo.save(member);
   }
 
-  findAll(): Member[] {
-    return this.members;
+  findAll(): Promise<Member[]> {
+    return this.membersRepo.find();
   }
 
-  findOne(id: number): Member {
-    const member = this.members.find((item) => item.id === id);
+  async findOne(id: number): Promise<Member> {
+    const member = await this.membersRepo.findOneBy({ id });
     if (!member) {
       throw new NotFoundException(`Member with ID ${id} not found`);
     }
     return member;
   }
 
-  remove(id: number): { deleted: boolean } {
-    const index = this.members.findIndex((item) => item.id === id);
-    if (index === -1) {
-      throw new NotFoundException(`Member with ID ${id} not found`);
-    }
-    this.members.splice(index, 1);
+  async remove(id: number): Promise<{ deleted: boolean }> {
+    const member = await this.findOne(id);
+    await this.membersRepo.remove(member);
     return { deleted: true };
   }
 }
